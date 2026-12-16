@@ -1,0 +1,391 @@
+{
+  "version": 1,
+  "author": "CognIAQ",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-devkit-c-v4",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "potCO2",
+      "top": 40,
+      "left": -260,
+      "attrs": {
+        "value": "200"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "t_potCO2",
+      "top": 12,
+      "left": -260,
+      "attrs": {
+        "text": "CO2 (MH-Z19B)"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "potPM",
+      "top": 170,
+      "left": -260,
+      "attrs": {
+        "value": "150"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "t_potPM",
+      "top": 142,
+      "left": -260,
+      "attrs": {
+        "text": "PM2.5 (SDS011)"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "potTVOC",
+      "top": 300,
+      "left": -260,
+      "attrs": {
+        "value": "120"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "t_potTVOC",
+      "top": 272,
+      "left": -260,
+      "attrs": {
+        "text": "TVOC (MQ-135)"
+      }
+    },
+    {
+      "type": "wokwi-dht22",
+      "id": "dht",
+      "top": 250,
+      "left": 190,
+      "attrs": {
+        "temperature": "25.5",
+        "humidity": "52"
+      }
+    },
+    {
+      "type": "board-ssd1306",
+      "id": "oled",
+      "top": -60,
+      "left": 210,
+      "attrs": {
+        "i2cAddress": "0x3c"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led",
+      "top": 80,
+      "left": 390,
+      "attrs": {
+        "color": "red"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r1",
+      "top": 150,
+      "left": 380,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-buzzer",
+      "id": "bz",
+      "top": 60,
+      "left": 480,
+      "attrs": {
+        "volume": "0.1"
+      }
+    },
+    {
+      "type": "wokwi-relay-module",
+      "id": "relFan",
+      "top": 250,
+      "left": 330,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-relay-module",
+      "id": "relPur",
+      "top": 350,
+      "left": 330,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-text",
+      "id": "t1",
+      "top": 230,
+      "left": 340,
+      "attrs": {
+        "text": "Exhaust fan"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "t2",
+      "top": 330,
+      "left": 340,
+      "attrs": {
+        "text": "Air purifier"
+      }
+    }
+  ],
+  "connections": [
+    [
+      "esp:TX",
+      "$serialMonitor:RX",
+      "",
+      []
+    ],
+    [
+      "esp:RX",
+      "$serialMonitor:TX",
+      "",
+      []
+    ],
+    [
+      "potCO2:GND",
+      "esp:GND.1",
+      "black",
+      [
+        "v20",
+        "h130"
+      ]
+    ],
+    [
+      "potCO2:VCC",
+      "esp:3V3",
+      "red",
+      [
+        "v30",
+        "h110"
+      ]
+    ],
+    [
+      "potCO2:SIG",
+      "esp:35",
+      "gold",
+      [
+        "v10",
+        "h150"
+      ]
+    ],
+    [
+      "potPM:GND",
+      "esp:GND.1",
+      "black",
+      [
+        "v20",
+        "h130"
+      ]
+    ],
+    [
+      "potPM:VCC",
+      "esp:3V3",
+      "red",
+      [
+        "v30",
+        "h110"
+      ]
+    ],
+    [
+      "potPM:SIG",
+      "esp:32",
+      "blue",
+      [
+        "v10",
+        "h150"
+      ]
+    ],
+    [
+      "potTVOC:GND",
+      "esp:GND.1",
+      "black",
+      [
+        "v20",
+        "h130"
+      ]
+    ],
+    [
+      "potTVOC:VCC",
+      "esp:3V3",
+      "red",
+      [
+        "v30",
+        "h110"
+      ]
+    ],
+    [
+      "potTVOC:SIG",
+      "esp:34",
+      "purple",
+      [
+        "v10",
+        "h150"
+      ]
+    ],
+    [
+      "dht:VCC",
+      "esp:3V3",
+      "red",
+      [
+        "v20",
+        "h-260"
+      ]
+    ],
+    [
+      "dht:GND",
+      "esp:GND.2",
+      "black",
+      [
+        "v10"
+      ]
+    ],
+    [
+      "dht:SDA",
+      "esp:15",
+      "green",
+      [
+        "v30"
+      ]
+    ],
+    [
+      "oled:VCC",
+      "esp:3V3",
+      "red",
+      [
+        "v-20",
+        "h-200"
+      ]
+    ],
+    [
+      "oled:GND",
+      "esp:GND.2",
+      "black",
+      [
+        "v-10"
+      ]
+    ],
+    [
+      "oled:SDA",
+      "esp:21",
+      "cyan",
+      [
+        "v30"
+      ]
+    ],
+    [
+      "oled:SCL",
+      "esp:22",
+      "orange",
+      [
+        "v20"
+      ]
+    ],
+    [
+      "esp:25",
+      "led:A",
+      "red",
+      [
+        "h-40",
+        "v-120",
+        "h440"
+      ]
+    ],
+    [
+      "led:C",
+      "r1:1",
+      "black",
+      []
+    ],
+    [
+      "r1:2",
+      "esp:GND.3",
+      "black",
+      [
+        "v20"
+      ]
+    ],
+    [
+      "esp:26",
+      "bz:2",
+      "orange",
+      [
+        "h-50",
+        "v-140",
+        "h530"
+      ]
+    ],
+    [
+      "bz:1",
+      "esp:GND.3",
+      "black",
+      [
+        "v40"
+      ]
+    ],
+    [
+      "relFan:VCC",
+      "esp:5V",
+      "red",
+      [
+        "h-20"
+      ]
+    ],
+    [
+      "relFan:GND",
+      "esp:GND.3",
+      "black",
+      [
+        "h-30"
+      ]
+    ],
+    [
+      "relFan:IN",
+      "esp:27",
+      "gray",
+      [
+        "h-40"
+      ]
+    ],
+    [
+      "relPur:VCC",
+      "esp:5V",
+      "red",
+      [
+        "h-20"
+      ]
+    ],
+    [
+      "relPur:GND",
+      "esp:GND.3",
+      "black",
+      [
+        "h-30"
+      ]
+    ],
+    [
+      "relPur:IN",
+      "esp:14",
+      "white",
+      [
+        "h-40"
+      ]
+    ]
+  ],
+  "dependencies": {}
+}
