@@ -1,0 +1,6 @@
+# only for the tests and for retraining the network
+-r requirements.txt
+pytest>=8
+ziglang
+numpy
+torch

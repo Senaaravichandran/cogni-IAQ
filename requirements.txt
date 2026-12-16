@@ -1,0 +1,5 @@
+# needed to run the PC version
+fastapi>=0.110
+uvicorn[standard]>=0.29
+paho-mqtt>=2.0
+pyserial>=3.5
