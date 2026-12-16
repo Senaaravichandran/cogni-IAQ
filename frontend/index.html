@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CognIAQ | Classroom air quality</title>
+  <meta name="description" content="CognIAQ watches classroom air with five readings, predicts cognitive-performance risk with a spiking neural network and checks that the room really improves.">
+  <meta name="theme-color" content="#101418">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='1' width='30' height='30' rx='8' fill='%23101418'/%3E%3Cpath d='M6 18.5h4.2l2.3-7.5 3.2 12 2.6-9.2 1.8 4.7H26' stroke='%23fff' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="side" id="side">
+      <div class="brand" id="brand"></div>
+      <nav class="nav" id="nav" aria-label="Main"></nav>
+      <div class="side-foot">
+        <div class="room"><b id="roomName">IT Block &middot; Room 204</b><span id="roomDev">cogniaq-node-01</span></div>
+        <div class="row"><span>Readings</span><span class="mono" id="footReadings">0</span></div>
+        <div class="row"><span>Running for</span><span class="mono" id="footUptime">0:00:00</span></div>
+        <div class="row"><span>Version</span><span class="mono" id="footVer">&ndash;</span></div>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim" hidden></div>
+    <main class="main">
+      <header class="top">
+        <button class="menu-btn" id="menuBtn" aria-label="Menu" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+        <h1 id="pageTitle">Overview</h1>
+        <div class="spacer"></div>
+        <span class="chip" id="chipParity" title="The SNN on the device and on the server gave the same answer"></span>
+        <span class="chip" id="chipClock"></span>
+        <span class="chip" id="chipLink"><span class="dot"></span><span>Connecting</span></span>
+        <a class="chip engine-snn" id="chipEngine" href="#/settings/engine" title="Change the decision engine"></a>
+      </header>
+      <section class="page" id="page"></section>
+    </main>
+  </div>
+  <div class="boot" id="boot"><div><div class="boot-name">CognIAQ</div><p id="bootText">Starting</p><div class="boot-track"><i id="bootBar"></i></div></div></div>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
