@@ -13,6 +13,11 @@ Well-mixed mass balances, integrated with explicit Euler steps of <= 5 s:
 Default constants describe a 9 m x 7 m x 3.2 m (~200 m3) naturally ventilated
 classroom on a cool-season morning in Puducherry (outdoor 25.5 C, 55 %RH,
 PM2.5 24 ug/m3).  The "hot" scenario switches to summer-afternoon weather.
+The Environment page replaces the outdoor values with recorded ones
+(cogniaq/environments.py).  Outdoor air can then be far colder or hotter than the
+room, so `true_humidity` converts outdoor RH to the RH that air has at room
+temperature, and a thermostat heater (setpoint 21 C) can be switched on.  Both are
+off by default, which is the model the SNN was trained on.
 CO2 generation 0.0045 L/s per seated student (ASHRAE / Persily 2017 range).
 """
 
@@ -23,6 +28,11 @@ import random
 from dataclasses import dataclass, field, asdict
 
 VOLUME_M3 = 9.0 * 7.0 * 3.2
+
+
+def saturation(temp: float) -> float:
+    """Saturation vapour pressure of water [hPa], Magnus formula."""
+    return 6.112 * math.exp(17.62 * temp / (243.12 + temp))
 
 
 @dataclass
@@ -42,6 +52,7 @@ class RoomInputs:
     fan: bool = False          # exhaust fan relay (actuator CH1)
     purifier: bool = False     # HEPA + carbon purifier relay (actuator CH2)
     ac: bool = False           # split AC (not controlled by CognIAQ)
+    heater: bool = False       # room heater with thermostat (cold environments only)
     activity: str = "lecture"  # lecture | exam | lab | break | empty
 
 
@@ -80,6 +91,8 @@ class Classroom:
     U_ENV = 0.08 / 3600.0
     K_AC = 2.2 / 3600.0
     T_SET = 24.0
+    K_HEAT = 8.0 / 3600.0
+    T_HEAT = 21.0
     M_PERSON = 0.00008         # %RH/s
     K_DRY = 1.0 / 3600.0
 
@@ -90,6 +103,7 @@ class Classroom:
         self.inputs = RoomInputs()
         self.outdoor = Outdoor()
         self.pulses: list[Pulse] = []
+        self.true_humidity = False
         self.t = 0.0  # seconds of room time
 
     # ------------------------------------------------------------------ helpers
@@ -105,6 +119,10 @@ class Classroom:
             self.pulses.append(Pulse("cleaning", 120.0, 3.4))  # spray cleaner / phenyl
         elif kind == "marker":
             self.pulses.append(Pulse("marker", 300.0, 0.35))   # solvent markers
+
+    def outdoor_rh_indoors(self, temp: float) -> float:
+        """RH that the outdoor air has once it is warmed or cooled to `temp`."""
+        return min(99.0, self.outdoor.rh * saturation(self.outdoor.temp) / saturation(temp))
 
     def snapshot(self) -> dict:
         return {"t": self.t, "state": asdict(self.state), "inputs": asdict(self.inputs),
@@ -134,9 +152,13 @@ class Classroom:
               - (self.K_CARBON if i.purifier else 0.0) * s.tvoc)
         dT = ((N * self.Q_PERSON + self.Q_EQUIP) / self.C_TH
               - (lam / 3.0 + self.U_ENV) * (s.temp - o.temp)
-              - (self.K_AC * (s.temp - self.T_SET) if i.ac else 0.0))
-        dH = (N * self.M_PERSON - lam * (s.rh - o.rh)
+              - (self.K_AC * (s.temp - self.T_SET) if i.ac else 0.0)
+              + (self.K_HEAT * max(0.0, self.T_HEAT - s.temp) if i.heater else 0.0))
+        rh_out = self.outdoor_rh_indoors(s.temp) if self.true_humidity else o.rh
+        dH = (N * self.M_PERSON - lam * (s.rh - rh_out)
               - (self.K_DRY * (s.rh - 50.0) if i.ac else 0.0))
+        if self.true_humidity:      # warming the same air lowers its relative humidity
+            dH -= s.rh * 17.62 * 243.12 / (243.12 + s.temp) ** 2 * dT
 
         r = self.rng
         s.co2 = max(380.0, s.co2 + dC * h + r.gauss(0, 0.15) * math.sqrt(h))
