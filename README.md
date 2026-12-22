@@ -40,7 +40,35 @@ Both use the same SNN, agent, rules and virtual node code.
    every plan, switches the relays itself and only asks people for what it cannot do, such as opening windows.
 6. Open any reading in the sidebar for its trend, limits, effect on the risk score and sensor.
 
+7. **Environment**: pick rain, smoke, fog, snow or any of the 13 recorded days. The classroom moves into that
+   weather, and the page shows the source of every number with links.
+
 To let the room recover completely with 60 people in it, also lower the occupants or switch the AC on.
+
+## Environments
+
+Every environment is one real day. Hourly PM2.5 comes from US EPA AirNow monitors, and temperature, humidity, wind
+and visibility come from the reports of the nearest airport (Iowa Environmental Mesonet). Outdoor TVOC is an
+estimate and outdoor CO2 is fixed at 420 ppm. The air inside the room is simulated.
+
+| Environment | Place and date | Average PM2.5 |
+|---|---|---|
+| Clean fresh air | Acadia National Park, Maine, USA, 2024-09-12 | 4 µg/m³ |
+| Normal city day | Chennai, India, 2025-02-05 | 46 µg/m³ |
+| Heavy rain | Chennai, India, 2024-11-30 | 19 µg/m³ |
+| Hot and humid | Kolkata, India, 2024-06-15 | 33 µg/m³ |
+| Heatwave | New Delhi, India, 2024-05-29 | 63 µg/m³ |
+| Dust storm | Beijing, China, 2021-03-15 | 227 µg/m³ |
+| Wildfire smoke | Queens, New York, USA, 2023-06-07 | 200 µg/m³ |
+| Severe smog | New Delhi, India, 2024-11-18 | 671 µg/m³ |
+| Traffic and industry | Dhaka, Bangladesh, 2025-01-15 | 187 µg/m³ |
+| Festival fireworks | Chennai, India, 2024-10-31 | 172 µg/m³ |
+| Dense fog | New Delhi, India, 2024-01-14 | 388 µg/m³ |
+| Extreme winter cold | Ulaanbaatar, Mongolia, 2023-12-20 | 134 µg/m³ |
+| Snowfall | Buffalo, New York, USA, 2022-11-19 | 6 µg/m³ |
+
+The words and sources are in `cogniaq/environments.py`, the numbers in `cogniaq/environment_data.json`.
+`python tools/fetch_environments.py` downloads the original files again and rebuilds the numbers.
 
 ## Real firmware in Wokwi
 
@@ -62,7 +90,7 @@ in **Hardware Lab**.
 
 | Folder | Contents |
 |---|---|
-| `cogniaq/` | SNN, rules, closed loop, agent, room and sensor models, hub (shared API logic) |
+| `cogniaq/` | SNN, rules, closed loop, agent, room and sensor models, recorded environments, hub (shared API logic) |
 | `backend/` | PC server: FastAPI, WebSocket, MQTT, USB and virtual links |
 | `simulator/` | virtual ESP32 node with sensor protocols and OLED |
 | `firmware/`, `wokwi/` | ESP32 code and the same code prepared for Wokwi |
