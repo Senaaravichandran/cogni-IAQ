@@ -22,7 +22,7 @@ PYODIDE = "314.0.8"
 RUNTIME = ["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json"]
 PY_FILES = ["cogniaq/__init__.py", "cogniaq/config.py", "cogniaq/labeling.py", "cogniaq/snn.py", "cogniaq/sensors.py",
             "cogniaq/rules.py", "cogniaq/decision.py", "cogniaq/closed_loop.py", "cogniaq/agent.py", "cogniaq/room.py",
-            "cogniaq/hub.py", "model/artifacts/model_card.json", "model/artifacts/snn_weights.json"]
+            "cogniaq/environments.py", "cogniaq/environment_data.json", "cogniaq/hub.py", "model/artifacts/model_card.json", "model/artifacts/snn_weights.json"]
 DOWNLOADS = ["wokwi/sketch.ino", "wokwi/diagram.json", "wokwi/libraries.txt",
              "firmware/cogniaq_esp32/snn_model.h", "firmware/cogniaq_esp32/cogniaq_core.h"]
 

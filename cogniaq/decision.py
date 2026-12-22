@@ -26,12 +26,38 @@ RECOMMENDATIONS = {
     "temp_hi": ("Reduce the heat load",
                 "Switch on ceiling fans or AC, draw the blinds and switch off unused projectors or PCs."),
     "temp_lo": ("Room is too cold",
-                "Raise the AC set-point or reduce airflow near the seating."),
+                "Close the windows, switch a heater on or raise the AC set-point."),
     "rh_hi": ("Reduce humidity",
               "Ventilate or run the AC in dry mode. High humidity combined with heat lowers comfort."),
     "rh_lo": ("Air is too dry",
               "Reduce AC dehumidification and avoid continuous heating."),
 }
+
+
+def outdoor_advice(key: str, latest: dict, out: dict) -> tuple | None:
+    """Advice that depends on the air outside.  out: pm25, temp, rh_in (outdoor RH at room temperature)."""
+    dirty, cold, hot = out["pm25"] >= 35, out["temp"] < 12, out["temp"] >= max(30.0, latest["temp"])
+    if key == "co2" and dirty:
+        return ("Short ventilation only",
+                f"CO₂ is building up, but the air outside has {out['pm25']:.0f} µg/m³ of PM2.5. Give students a break outside "
+                "this room, open the windows for a few minutes at most and keep the purifier on.")
+    if key == "co2" and (cold or hot):
+        return ("Short ventilation only",
+                f"CO₂ is building up, but it is {out['temp']:.0f} °C outside. Open the windows for about five minutes, then close them again.")
+    if key == "pm25" and dirty:
+        return ("Keep outdoor particulate matter out",
+                f"The air outside has {out['pm25']:.0f} µg/m³ of PM2.5. Close windows and doors and switch on the air purifier. "
+                "The exhaust fan would pull more of it in.")
+    if key == "temp_hi" and hot:
+        return ("Reduce the heat load",
+                f"It is {out['temp']:.0f} °C outside, so keep the windows closed. Use the AC, draw the blinds and switch off unused equipment.")
+    if key == "rh_hi" and out["rh_in"] >= 60:
+        return ("Reduce humidity",
+                "The air outside is just as damp, so opening windows will not dry the room. Run the AC in dry mode.")
+    if key == "rh_lo" and out["rh_in"] < 30:
+        return ("Air is too dry",
+                "The air outside holds very little water. Use a humidifier or a bowl of water, and ventilate in short bursts.")
+    return None
 
 
 def fuse(snn_cls: int | None, rule_cls: int) -> tuple[int, str]:
@@ -56,13 +82,13 @@ def recommendation_key(p: str, latest: dict) -> str:
     return p
 
 
-def recommendations(latest: dict, level: int) -> list:
+def recommendations(latest: dict, level: int, outdoor: dict | None = None) -> list:
     if level == 0:
         return []
     out = []
     for p in dominant(latest):
         key = recommendation_key(p, latest)
-        title, body = RECOMMENDATIONS[key]
+        title, body = (outdoor and outdoor_advice(key, latest, outdoor)) or RECOMMENDATIONS[key]
         out.append({"param": p, "key": key, "title": title, "body": body})
     return out
 

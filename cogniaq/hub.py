@@ -27,6 +27,7 @@ from .decision import fuse, AlertLevel, recommendations, dominant
 from .closed_loop import ClosedLoop, STAGES
 from .agent import AutonomousAgent
 from .labeling import contributions, CURVES, WEIGHTS
+from . import environments as envs
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CARD_PATH = os.path.join(ROOT, "model", "artifacts", "model_card.json")
@@ -38,6 +39,8 @@ ACTIONS = {
     "fan_on": ("Switched on exhaust fan", {"cmd": "relay", "ch": "fan", "on": True}),
     "purifier_on": ("Switched on air purifier", {"cmd": "relay", "ch": "purifier", "on": True}),
     "pause_activity": ("Paused dusty activity", None),
+    "close_windows": ("Closed windows and door", {"cmd": "env", "window": 0.0, "door": 0.0}),
+    "heater_on": ("Switched on the heater", {"cmd": "env", "heater": True}),
     "ac_on": ("Switched on AC", {"cmd": "env", "ac": True}),
 }
 
@@ -114,6 +117,7 @@ class Hub:
         self.tel = None
         self.hw = None
         self.env = None
+        self.outdoor = None          # set while a recorded environment is replayed
         self.tick = None
         self.parity = {"checked": 0, "match": 0, "last": None}
         self.alert = AlertLevel()
@@ -145,6 +149,8 @@ class Hub:
         if self.link:
             await self.link.stop()
         self.buf.clear(); self.raw.clear(); self.last_seq = None
+        self.env = None
+        self._outdoor(None)
         self.link = self._link_factory(self)
         await self.link.start()
         await asyncio.sleep(0.1)
@@ -211,6 +217,7 @@ class Hub:
                 self.broadcast({"type": "hw", "hw": obj})
             elif t == "env":
                 self.env = obj
+                self._outdoor(obj if obj.get("environment") else None)
                 self.broadcast({"type": "env", "env": obj})
             elif t == "boot":
                 self.device.update(obj)
@@ -221,6 +228,16 @@ class Hub:
                 self.sync_device()
             return
         self._serial(line, "log")
+
+    def _outdoor(self, env: dict | None):
+        """Tell the agent and the recommendations what the air outside is like (None = the usual day)."""
+        if env:
+            o = env["outdoor"]
+            self.outdoor = {"pm25": o["pm25"], "temp": o["temp"], "rh_in": env["rh_out_indoors"]}
+            self.agent.outdoor(o["pm25"], o["temp"], env["rh_out_indoors"])
+        elif self.outdoor:
+            self.outdoor = None
+            self.agent.outdoor()
 
     def _compact(self, tel: dict) -> str:
         r = tel["r"]
@@ -283,7 +300,7 @@ class Hub:
         else:
             fused, src = fuse(snn_res.cls if snn_res else None, rule["cls"])
         level = self.alert.update(fused) if full else 0
-        recs = recommendations(r, level)
+        recs = recommendations(r, level, self.outdoor)
         loop_state = self.loop_engine.step(level, r, recs, room_t, full, dt_room)
 
         rec = {"ts": time.time(), "room_t": room_t, "seq": seq, **r,
@@ -329,6 +346,16 @@ class Hub:
             return 200, self.store.readings(time.time() - int(q.get("minutes", 60)) * 60, limit=20000)
         if path == "/api/events":
             return 200, self.store.events(300)
+        if path == "/api/environments":
+            return 200, envs.catalogue()
+        if path == "/api/environment_compare":
+            try:
+                hour = float(q.get("hour", 9))
+            except ValueError:
+                hour = -1.0
+            if q.get("id") not in envs.ENVIRONMENTS or not 0 <= hour < 24:
+                return 400, {"ok": False, "error": "unknown environment or hour"}
+            return 200, {"ok": True, **envs.compare(q["id"], hour * 60, self.settings["rules"])}
         if path == "/api/model":
             return 200, {"card": self.card, "W1": self.snn.W[0], "W2": self.snn.W[1], "W3": self.snn.W[2],
                          "beta": self.snn.beta, "vth": self.snn.vth, "encoding": self.snn.encoding}
@@ -404,10 +431,23 @@ class Hub:
     async def _sim(self, b: dict):
         if self.settings["source"] != "virtual":
             return 409, {"ok": False, "error": "environment control only exists for the virtual node"}
+        if b.get("environment") not in (None, "off", *envs.ENVIRONMENTS):
+            return 400, {"ok": False, "error": "unknown environment"}
+        if "hour" in b:
+            h = b["hour"]
+            if isinstance(h, bool) or not isinstance(h, (int, float)) or not 0 <= h < 24:
+                return 400, {"ok": False, "error": "hour must be between 0 and 24"}
         b["cmd"] = "env"
         await self.send_cmd(b)
         if b.get("window") == 0:
             self.agent.window_confirmed = False
+        if b.get("environment"):
+            e = envs.ENVIRONMENTS.get(b["environment"])
+            self.emit("device", 0, f"Environment: {e['name']}" if e else "Environment: usual day",
+                      f"recorded in {e['place']}" if e else "recorded day switched off")
+        if b.get("environment") or "hour" in b:
+            self.agent.room_changed()
+            self.loop_engine.room_changed()
         if "scenario" in b:
             label = ((self.env or {}).get("scenarios") or {}).get(b["scenario"], b["scenario"])
             self.emit("device", 0, f"Scenario: {label}", "set in the Hardware Lab")

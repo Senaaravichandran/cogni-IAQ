@@ -14,7 +14,8 @@ G and S are re-estimated every cycle from the measured 10-sample trend, so the
 agent infers e.g. occupancy (N = G*V / (g*1e6)).  Each candidate plan
 (fan x purifier x ask-for-windows; windows count as open only after staff confirm) is rolled out analytically over the horizon;
 cost = mean risk index R(t) (same documented rule as the SNN labels)
-       + energy_weight*(fan 0.6 + purifier 0.45) + 0.5*ask_staff + 0.08*switches.
+       + energy_weight*(fan 0.6 + purifier 0.45) + 0.5*ask_staff + 0.08*switches
+       (+ mean PM2.5 above 55 / 100 while a recorded outdoor environment is replayed).
 After acting, the observed trajectory is compared with the prediction and the
 actuator-effectiveness beliefs are updated (reflection).
 """
@@ -50,7 +51,7 @@ class AutonomousAgent:
         self.tools = {k: 0 for k in ("read_sensors", "snn_classify", "rule_check", "estimate_model",
                                      "forecast", "set_relay", "notify_staff", "escalate")}
         self.beliefs = {"lam0_h": 0.6, "d_fan_h": 3.2, "d_win_h": 4.5, "k_pur_h": 1.5, "k_c_h": 0.6,
-                        "k_dep_h": 0.4, "p_out": 24.0, "G": 0.0, "occupancy": 0, "S_pm": 0.0, "S_tvoc": 0.0}
+                        "k_dep_h": 0.4, "p_out": 24.0, "t_out": None, "rh_out": None, "G": 0.0, "occupancy": 0, "S_pm": 0.0, "S_tvoc": 0.0}
         self.act = {"fan": False, "purifier": False}
         self.on_since = {"fan": None, "purifier": None}
         self.asked_window = False
@@ -83,6 +84,9 @@ class AutonomousAgent:
             self.window_confirmed = True
             self.asked_window = False
             self.log(room_t, "PERCEIVE", "Staff confirmed the windows are open. Updated my ventilation model.")
+        elif key == "close_windows":
+            self.window_confirmed = False
+            self.log(room_t, "PERCEIVE", "Staff closed the windows. Updated my ventilation model.")
 
     def room_changed(self):
         """The simulated room was reset: old plans and predictions no longer apply."""
@@ -90,6 +94,10 @@ class AutonomousAgent:
         self.pending_verify = self.last_plan = None
         self.failures = 0
         self.beliefs["G"] = 0.0
+
+    def outdoor(self, pm25: float = 24.0, temp: float | None = None, rh: float | None = None):
+        """Outdoor conditions, when an outdoor record is available (rh as it would be at room temperature)."""
+        self.beliefs.update(p_out=pm25, t_out=temp, rh_out=rh)
 
     def sync_actuators(self, relays: dict):
         for k in ("fan", "purifier"):
@@ -133,6 +141,9 @@ class AutonomousAgent:
             v = eq_v + (latest["tvoc"] - eq_v) * math.exp(-k_v * t)
             tm = latest["temp"] + max(-0.08, min(0.08, slopes["temp"])) * t
             rh = latest["rh"] + max(-0.3, min(0.3, slopes["rh"])) * t * (0.5 if (fan or win) else 1.0)
+            if b["t_out"] is not None:      # extra air also brings outdoor heat, cold and moisture
+                tm += (b["t_out"] - tm) * (1 - math.exp(-(lam - lam0) / 3.0 * t))
+                rh += (b["rh_out"] - rh) * (1 - math.exp(-(lam - lam0) * t))
             vals = {"co2": c, "pm25": p, "tvoc": v, "temp": tm, "rh": rh}
             for k in vals:
                 out[k].append(round(vals[k], 2))
@@ -189,6 +200,9 @@ class AutonomousAgent:
                     energy = self.energy_weight * ((0.6 if fan else 0) + (0.45 if pur else 0))
                     switches = (fan != self.act["fan"]) + (pur != self.act["purifier"])
                     cost = meanR + energy + (0.5 if (win and not self.window_confirmed) else 0) + 0.08 * switches
+                    if self.beliefs["t_out"] is not None:
+                        # the risk scale stops at 150 ug/m3, so in smoke or dust it cannot tell bad from far worse
+                        cost += sum(max(0.0, x - 55.0) for x in ro["pm25"]) / len(ro["pm25"]) / 100.0
                     # minimum on-time: do not switch off a relay that just came on
                     for k, want in (("fan", fan), ("purifier", pur)):
                         if self.act[k] and not want and self.on_since[k] is not None \

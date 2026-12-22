@@ -33,6 +33,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cogniaq import __version__ as FW_VERSION  # noqa: E402
 from cogniaq.config import PARAMS, PLAUSIBLE, DEFAULT_RULES, RISK_LABELS, WINDOW, DEVICE_ID, normalise  # noqa: E402
 from cogniaq.room import Classroom  # noqa: E402
+from cogniaq import environments as envs  # noqa: E402
 from cogniaq.sensors import SensorSuite  # noqa: E402
 from cogniaq.snn import SNN  # noqa: E402
 from cogniaq import rules as rulemod  # noqa: E402
@@ -86,6 +87,9 @@ class FirmwareTwin:
         self.fb = Framebuffer()
         self.rejects = 0
         self.last = None
+        self.clock_base = CLOCK_START
+        self.environment = None         # id of the recorded day being replayed
+        self.weather = None
         self.apply_scenario("fresh")
 
     # ------------------------------------------------------------------ control
@@ -93,6 +97,8 @@ class FirmwareTwin:
         sc = SCENARIOS.get(name)
         if not sc:
             return
+        if self.environment and "outdoor" in sc:      # these scenarios bring their own weather
+            self.leave_environment()
         for k, v in sc.get("state", {}).items():
             setattr(self.room.state, k, float(v))
         for k, v in sc.get("inputs", {}).items():
@@ -104,6 +110,26 @@ class FirmwareTwin:
         if "state" in sc:
             self.sensors.lag = None
 
+    def enter_environment(self, name: str, minute: float, keep_inputs: bool = False):
+        i = self.room.inputs
+        keep = {k: getattr(i, k) for k in ("occupants", "activity", "window", "door", "ac", "heater")} if keep_inputs else None
+        if not keep_inputs:
+            self.relays = {"fan": False, "purifier": False}
+        i.fan, i.purifier = self.relays["fan"], self.relays["purifier"]
+        self.environment = name
+        self.clock_base = minute * 60.0 - self.room.t
+        self.weather = envs.enter(self.room, name, minute, keep)
+        self.sensors.lag = None
+
+    def leave_environment(self):
+        self.environment = self.weather = None
+        self.clock_base = CLOCK_START
+        envs.leave(self.room)
+        self.sensors.lag = None
+
+    def minute(self) -> float:
+        return (self.clock_base + self.room.t) / 60.0 % 1440
+
     def ms(self) -> int:
         return int((time.time() - self.boot_wall) * 1000)
 
@@ -112,6 +138,8 @@ class FirmwareTwin:
         dt_room = SAMPLE_INTERVAL * self.speed
         self.room.inputs.fan = self.relays["fan"]
         self.room.inputs.purifier = self.relays["purifier"]
+        if self.environment:
+            self.weather = envs.set_outdoor(self.room, self.environment, self.minute())
         self.room.step(dt_room)
         true = {p: getattr(self.room.state, p) for p in PARAMS}
         r = self.sensors.read(true, dt_room)
@@ -144,7 +172,7 @@ class FirmwareTwin:
         return self.last
 
     def clock(self) -> str:
-        t = int(CLOCK_START + self.room.t) % 86400
+        t = int(self.clock_base + self.room.t) % 86400
         return f"{t // 3600:02d}:{t % 3600 // 60:02d}"
 
     def oled(self) -> str:
@@ -253,6 +281,18 @@ class Node:
                 await self.tick()
             await asyncio.sleep(max(0.0, next_t - time.monotonic()))
 
+    async def env_frame(self):
+        fw = self.fw
+        room = fw.room.snapshot()
+        await self.frame({"t": "env", "seq": fw.seq, "speed": fw.speed, "clock": fw.clock(),
+                          "true": {k: round(v, 2) for k, v in room["state"].items()},
+                          "inputs": room["inputs"], "outdoor": room["outdoor"], "ach": room["ach"],
+                          "events": room["events"],
+                          "environment": ({"id": fw.environment, "name": envs.ENVIRONMENTS[fw.environment]["name"],
+                                           "minute": round(fw.minute(), 1), **fw.weather} if fw.environment else None),
+                          "rh_out_indoors": round(fw.room.outdoor_rh_indoors(fw.room.state.temp), 1),
+                          "scenarios": {k: v["label"] for k, v in SCENARIOS.items()}})
+
     async def tick(self):
         fw = self.fw
         t0 = time.perf_counter()
@@ -288,11 +328,7 @@ class Node:
                        "14": int(fw.relays["purifier"]), "15": 1, "16": 1, "17": 1, "4": 1, "5": 1,
                        "21": 1, "22": 1, "34": adc}}
         await self.frame(hw)
-        room = fw.room.snapshot()
-        await self.frame({"t": "env", "seq": fw.seq, "speed": fw.speed, "clock": fw.clock(),
-                          "true": {k: round(v, 2) for k, v in room["state"].items()},
-                          "inputs": room["inputs"], "outdoor": room["outdoor"], "ach": room["ach"],
-                          "events": room["events"], "scenarios": {k: v["label"] for k, v in SCENARIOS.items()}})
+        await self.env_frame()
         # human-readable serial log, like the real firmware prints
         await self.log("I", "sense", f"#{fw.seq} CO2={r['co2']:.0f}ppm PM2.5={r['pm25']:.1f} "
                                      f"T={r['temp']:.1f}C RH={r['rh']:.1f}% TVOC={r['tvoc']:.0f}ppb (adc {adc})")
@@ -343,18 +379,31 @@ class Node:
         if "scenario" in c:
             fw.apply_scenario(c["scenario"])
             changes.append(f"scenario={c['scenario']}")
-        for k in ("occupants", "window", "door", "ac", "activity"):
+        if "environment" in c:
+            name = c["environment"]
+            if name in envs.ENVIRONMENTS:
+                hour = float(c.get("hour", envs.ENVIRONMENTS[name]["start"]))
+                fw.enter_environment(name, hour * 60.0)
+                changes.append(f"recorded day={name} from {fw.clock()}")
+            elif fw.environment:
+                fw.leave_environment()
+                fw.apply_scenario("fresh")
+                changes.append("recorded day off")
+        elif "hour" in c and fw.environment:
+            fw.enter_environment(fw.environment, float(c["hour"]) * 60.0, keep_inputs=True)
+            changes.append(f"recorded time={fw.clock()}")
+        for k in ("occupants", "window", "door", "ac", "heater", "activity"):
             if k in c:
                 v = c[k]
                 if k == "occupants":
                     v = int(v)
                 elif k in ("window", "door"):
                     v = float(v)
-                elif k == "ac":
+                elif k in ("ac", "heater"):
                     v = bool(v)
                 setattr(room.inputs, k, v)
                 changes.append(f"{k}={v}")
-        if "outdoor_pm" in c:
+        if "outdoor_pm" in c and not fw.environment:
             room.outdoor.pm25 = float(c["outdoor_pm"]); changes.append(f"outdoor_pm={c['outdoor_pm']}")
         if "event" in c:
             room.add_event(c["event"]); changes.append(f"event={c['event']}")
@@ -364,6 +413,7 @@ class Node:
             self.paused = bool(c["pause"]); changes.append("paused" if self.paused else "resumed")
         if changes:
             await self.send(f"# [sim] environment: {', '.join(changes)}")
+            await self.env_frame()      # the gateway needs the new outdoor air before the next reading
 
     # ------------------------------------------------------------------ server
     async def on_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
