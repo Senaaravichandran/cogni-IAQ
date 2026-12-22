@@ -138,6 +138,9 @@ function headroom(S) {
   }).join("")}</div>`;
 }
 
+// a recorded environment with polluted air outside: windows should stay closed
+const keepShut = (S) => S.settings.source === "virtual" && S.env && S.env.environment && S.env.outdoor.pm25 >= 35;
+
 function loop(S) {
   const t = S.tick;
   if (!t) return;
@@ -175,8 +178,9 @@ function loop(S) {
         <button class="btn sm" data-action="mute">${ICON.mute}Mute buzzer</button>
       </div>`
     : `<div class="actions">
-        <button class="btn sm" data-action="open_windows">${ICON.window}Opened windows</button>
-        <button class="btn sm" data-action="fan_on">${ICON.fan}Exhaust fan on</button>
+        ${keepShut(S) ? `<button class="btn sm" data-action="close_windows">${ICON.window}Closed windows</button>` : `<button class="btn sm" data-action="open_windows">${ICON.window}Opened windows</button>`}
+        ${t.r.temp < 18 ? `<button class="btn sm" data-action="heater_on">${ICON.sun}Heater on</button>` : ""}
+        ${keepShut(S) ? "" : `<button class="btn sm" data-action="fan_on">${ICON.fan}Exhaust fan on</button>`}
         <button class="btn sm" data-action="purifier_on">${ICON.filter}Purifier on</button>
         <button class="btn sm" data-action="pause_activity">${ICON.pause}Paused activity</button>
         <button class="btn sm" data-action="mute">${ICON.mute}Mute buzzer</button>

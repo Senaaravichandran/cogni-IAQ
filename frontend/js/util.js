@@ -19,14 +19,23 @@ export function fmt(p, v) {
   return Number(v).toFixed(PDEC[p] ?? 1);
 }
 
+export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
 export function riskPill(cls, text) {
   if (cls === null || cls === undefined) return `<span class="pill neutral">–</span>`;
   return `<span class="pill ${RISK_CLASS[cls]}">${text ?? LABELS[cls]}</span>`;
 }
 
+let clockShift = 0;      // the room clock moves when a recorded day is replayed
+export function syncClock(t) {
+  if (!t || !t.clock) return;
+  const [h, m] = t.clock.split(":").map(Number);
+  clockShift = (h * 60 + m) * 60 - Math.floor((9 * 3600 + 40 * 60 + t.room_t) / 60) * 60;
+}
+
 export function roomClock(rt) {
   if (rt === null || rt === undefined) return "–";
-  const t = Math.floor(9 * 3600 + 40 * 60 + rt) % 86400;
+  const t = (((Math.floor(9 * 3600 + 40 * 60 + rt) + clockShift) % 86400) + 86400) % 86400;
   const h = String(Math.floor(t / 3600)).padStart(2, "0");
   const m = String(Math.floor((t % 3600) / 60)).padStart(2, "0");
   return `${h}:${m}`;
@@ -76,6 +85,20 @@ export const ICON = {
   overview: P('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
   model: P('<circle cx="5" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="7" r="2"/><circle cx="19" cy="17" r="2"/><path d="M7 6.8 10.2 11M7 17.2l3.2-4.2M13.9 11.2 17.1 8M13.9 12.8l3.2 3.2"/>'),
   agent: P('<path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="5"/><path d="m10 12 1.5 1.5L14.5 10.5"/>'),
+  environment: P('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.7 3.9 5.7 3.9 9s-1.3 6.3-3.9 9c-2.6-2.7-3.9-5.7-3.9-9S9.4 5.7 12 3Z"/>'),
+  env_clean: P('<path d="M12 3 6.5 11H9l-4 6h14l-4-6h2.5L12 3ZM12 17v4"/>'),
+  env_normal: P('<path d="M3 21h18M5 21V9h6v12M11 21V4h8v17M8 12.5h.01M8 16h.01M15 8h.01M15 12h.01M15 16h.01"/>'),
+  env_rain: P('<path d="M7 14a4 4 0 0 1-.4-8 5.5 5.5 0 0 1 10.6 1.3A3.4 3.4 0 0 1 17 14M8 17l-1 3M12.5 17l-1 3M17 17l-1 3"/>'),
+  env_humid: P('<circle cx="8.5" cy="8.5" r="3.2"/><path d="M8.5 2.5v1M2.5 8.5h1M4.3 4.3l.7.7M12.7 4.3l-.7.7M16.5 10.5s3.8 4 3.8 6.6a3.8 3.8 0 0 1-7.6 0c0-2.6 3.8-6.6 3.8-6.6Z"/>'),
+  env_heat: P('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>'),
+  env_dust: P('<path d="M4 5h16M6 9h13M8 13h9M10 17h5M12 21h1.5"/>'),
+  env_smoke: P('<path d="M12 21c-3.6 0-6-2.3-6-5.6C6 11 10.5 9.500 10 4c4.600 2.200 8 6.700 8 11.200 0 3.500-2.400 5.800-6 5.800Z"/><path d="M12 21c-1.600 0-2.700-1.100-2.700-2.700 0-1.900 1.900-2.800 2.200-5 1.900 1.300 3.200 3 3.200 5 0 1.600-1.100 2.700-2.700 2.700Z"/>'),
+  env_smog: P('<path d="M7 11a4 4 0 0 1 .3-7.300 5 5 0 0 1 9.300 1.600A3 3 0 0 1 17 11M3 15h12M18 15h3M6 19h13"/>'),
+  env_traffic: P('<path d="M4 16v-3l2-5h12l2 5v3ZM4 13h16M7 16v2M17 16v2M7.500 14.500h.01M16.500 14.500h.01"/>'),
+  env_fireworks: P('<path d="M12 9V3M12 21v-6M9 12H3M21 12h-6M9.900 9.900 5.600 5.600M18.400 18.400l-4.300-4.300M14.100 9.900l4.300-4.300M5.600 18.400l4.300-4.300"/>'),
+  env_fog: P('<path d="M3 7h11M17 7h4M5 11h15M3 15h6M12 15h9M6 19h12"/>'),
+  env_cold: P('<path d="M10 14.200V5a2.500 2.500 0 0 0-5 0v9.200a4.200 4.200 0 1 0 5 0ZM17.500 4v10M13.500 6.500l8 5M21.500 6.500l-8 5"/>'),
+  env_snow: P('<path d="M12 2.500v19M3.800 7.200l16.400 9.600M20.200 7.200 3.800 16.800M9.500 4 12 6.500 14.500 4M9.500 20l2.500-2.500 2.500 2.500"/>'),
   lab: P('<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="0.8"/><path d="M9 3v3M12 3v3M15 3v3M9 18v3M12 18v3M15 18v3M3 9h3M3 12h3M3 15h3M18 9h3M18 12h3M18 15h3"/>'),
   history: P('<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4"/><path d="M12 7v5l3 2"/>'),
   settings: P('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'),

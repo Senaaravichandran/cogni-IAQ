@@ -64,6 +64,7 @@ export function lineChart(canvas, opts) {
   const fixed = opts.yMin !== undefined && opts.yMax !== undefined;
   const rg = fixed ? { min: opts.yMin, max: opts.yMax, step: (opts.yMax - opts.yMin) / 5 }
     : niceRange(Math.min(...all), Math.max(...all), opts.pad ?? 0.08);
+  if (opts.zero && rg.min < 0) rg.min = 0;
   const n = Math.max(...opts.series.map((s) => s.data.length));
   const X = (i) => L + (i / Math.max(1, n - 1)) * (w - L - R);
   const Y = (v) => T + (1 - (v - rg.min) / (rg.max - rg.min)) * (h - T - B);
@@ -98,7 +99,7 @@ export function lineChart(canvas, opts) {
     ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(w - R, y); ctx.stroke(); ctx.setLineDash([]);
   });
   if (opts.marker !== undefined && opts.marker !== null) {
-    ctx.strokeStyle = "#c7c4bb"; ctx.setLineDash([2, 3]);
+    ctx.strokeStyle = opts.markerColor || "#c7c4bb"; ctx.lineWidth = opts.markerColor ? 1.5 : 1; ctx.setLineDash(opts.markerColor ? [] : [2, 3]);
     ctx.beginPath(); ctx.moveTo(X(opts.marker), T); ctx.lineTo(X(opts.marker), h - B); ctx.stroke(); ctx.setLineDash([]);
   }
   opts.series.forEach((s) => {

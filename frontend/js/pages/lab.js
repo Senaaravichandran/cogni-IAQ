@@ -369,10 +369,11 @@ function world(S) {
       <div class="tm-grid">${tm}</div>
       <div class="world-row"><span>Occupants</span><input type="range" min="0" max="70" step="1" value="${i.occupants}" data-env="occupants"><span class="v">${i.occupants}</span></div>
       <div class="world-row"><span>Windows open</span><input type="range" min="0" max="1" step="0.25" value="${i.window}" data-env="window"><span class="v">${Math.round(i.window * 100)}%</span></div>
-      <div class="world-row"><span>Outdoor PM2.5</span><input type="range" min="5" max="160" step="1" value="${Math.round(e.outdoor.pm25)}" data-env="outdoor_pm"><span class="v">${Math.round(e.outdoor.pm25)}</span></div>
+      <div class="world-row"><span>Outdoor PM2.5</span>${e.environment ? `<a href="#/environment">recorded: ${e.environment.name}</a>` : `<input type="range" min="5" max="160" step="1" value="${Math.round(e.outdoor.pm25)}" data-env="outdoor_pm">`}<span class="v">${Math.round(e.outdoor.pm25)}</span></div>
       <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
         <label style="display:flex;gap:8px;align-items:center" class="small"><span class="toggle"><input type="checkbox" data-env="door" ${i.door > 0 ? "checked" : ""}><span></span></span>Door open</label>
         <label style="display:flex;gap:8px;align-items:center" class="small"><span class="toggle"><input type="checkbox" data-env="ac" ${i.ac ? "checked" : ""}><span></span></span>Split AC</label>
+        <label style="display:flex;gap:8px;align-items:center" class="small"><span class="toggle"><input type="checkbox" data-env="heater" ${i.heater ? "checked" : ""}><span></span></span>Heater</label>
         <span class="small muted">Air changes: <b class="mono">${e.ach}</b>/h · activity: ${i.activity}${e.events.length ? " · event: " + e.events.join(", ") : ""}</span>
       </div>`;
   } else {

@@ -1,8 +1,9 @@
 // CognIAQ console: state store, router, shell.
-import { $, $$, ICON, LOGO, toast, fmt, PARAMS, PNAME, PUNIT, RISK_CLASS, LABELS } from "./util.js";
+import { $, $$, ICON, LOGO, toast, fmt, PARAMS, PNAME, PUNIT, RISK_CLASS, LABELS, syncClock, esc } from "./util.js";
 import { connect, HOSTED } from "./transport.js";
 import overview from "./pages/overview.js";
 import paramPage from "./pages/param.js";
+import environment from "./pages/environment.js";
 import lab from "./pages/lab.js";
 import history from "./pages/history.js";
 import settings from "./pages/settings.js";
@@ -15,10 +16,11 @@ export const S = {
 
 const PAGES = { overview: { mod: overview, title: "Overview", icon: ICON.overview } };
 ["co2", "pm25", "tvoc", "temp", "rh"].forEach((p) => { PAGES[p] = { mod: paramPage(p), title: PNAME[p], icon: ICON[p], param: p }; });
+PAGES.environment = { mod: environment, title: "Environment", icon: ICON.environment };
 PAGES.lab = { mod: lab, title: "Hardware Lab", icon: ICON.lab };
 PAGES.history = { mod: history, title: "History", icon: ICON.history };
 PAGES.settings = { mod: settings, title: "Settings", icon: ICON.settings };
-const GROUPS = { co2: "Readings", lab: "System" };
+const GROUPS = { co2: "Readings", environment: "System" };
 
 let current = null;
 
@@ -26,7 +28,7 @@ function buildChrome() {
   $("#brand").innerHTML = `${LOGO}<div><div class="brand-name">CognIAQ</div><div class="brand-sub">Classroom air quality</div></div>`;
   $("#nav").innerHTML = Object.entries(PAGES).map(([k, p]) =>
     `${GROUPS[k] ? `<div class="nav-h">${GROUPS[k]}</div>` : ""}<a href="#/${k}" data-k="${k}">${p.icon}<span>${p.title}</span>${
-      p.param ? `<span class="nv"><b id="nv-${k}">–</b><i id="nd-${k}"></i></span>` : k === "overview" ? '<span class="badge" id="navBadge" hidden></span>' : ""}</a>`).join("");
+      p.param ? `<span class="nv"><b id="nv-${k}">–</b><i id="nd-${k}"></i></span>` : k === "overview" ? '<span class="badge" id="navBadge" hidden></span>' : k === "environment" ? '<span class="nav-env" id="navEnv"></span>' : ""}</a>`).join("");
   const side = $("#side"), btn = $("#menuBtn");
   const menu = (open) => { side.classList.toggle("open", open); $("#scrim").hidden = !open; btn.setAttribute("aria-expanded", open); };
   btn.addEventListener("click", () => menu(!side.classList.contains("open")));
@@ -62,6 +64,9 @@ function chrome() {
     $("#chipLink").innerHTML = `<span class="dot ${live ? "ok live" : L.status === "error" ? "bad" : "warn"}"></span><span><b>${src}</b> <span class="hide-s">${live ? "live" : L.status}</span></span>`;
   }
   const speed = S.env && S.settings.source === "virtual" ? ` at ${S.env.speed}×` : "";
+  const rec = S.settings.source === "virtual" && S.env && S.env.environment;
+  $("#navEnv").textContent = rec ? rec.name : "";
+  const ch = $("#chipEnv"); ch.hidden = !rec; if (rec) ch.innerHTML = `${ICON.environment}<b>${esc(rec.name)}</b>`;
   $("#chipClock").innerHTML = `<span class="muted">Room time${speed}</span><b class="mono">${t ? t.clock || "--:--" : "--:--"}</b>`;
   const p = S.parity || {};
   $("#chipParity").innerHTML = `<span class="muted">Device = server</span><b class="mono">${p.checked ? Math.round((100 * p.match) / p.checked) + "%" : "–"}</b>`;
@@ -97,11 +102,13 @@ function apply(msg) {
       $("#roomName").textContent = st.room;
       $("#roomDev").textContent = st.device_id;
       S.ready = true;
+      syncClock(S.tick);
       bootDone();
       break;
     }
     case "tick": {
       const t = msg.tick;
+      syncClock(t);
       S.tick = t; S.loop = t.loop; S.parity = t.parity; Object.assign(S.device, t.device);
       if (t.agent) S.agent = t.agent;
       if (msg.link) S.link = msg.link;
